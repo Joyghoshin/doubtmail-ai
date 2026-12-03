@@ -14,7 +14,7 @@ export async function logUsage(event: {
   completionTokens?: number;
   totalTokens?: number; // if omitted, we compute it below from prompt+completion
   latencyMs?: number;
-  step: "classify" | "route" | "synthesize";
+  step: "classify" | "route" | "synthesize" | "embed";
 }) {
   try {
     const url = process.env.USAGE_TRACKER_URL;

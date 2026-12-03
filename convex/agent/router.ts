@@ -30,7 +30,7 @@ export const routeThread = internalAction({
     // we frame the answer even if we still need fresh reasoning.
     const { embedding, relatedDoubts } = await ctx.runAction(
       internal.agent.memory.recallRelatedDoubts,
-      { senderEmail: thread.senderEmail, subject: thread.subject, questionText: cleanQuestion }
+      { senderEmail: thread.senderEmail, subject: thread.subject, questionText: cleanQuestion, threadId: String(threadId) }
     );
 
     const routeStartedAt = Date.now();
