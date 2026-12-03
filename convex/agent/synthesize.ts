@@ -42,6 +42,8 @@ in plain readable text using standard keyboard characters, e.g.:
 - Use HTML <sup>2</sup> for exponents. Spell out "theta", "pi", etc. as
   plain words rather than using Greek-letter unicode or LaTeX commands.`;
 
+const SUMMARY_SYSTEM_PROMPT = `Summarize the following tutoring answer in 2 sentences, plain text only.`;
+
 export const synthesizeAnswer = internalAction({
   args: {
     threadId: v.id("threads"),
@@ -106,25 +108,31 @@ export const synthesizeAnswer = internalAction({
       step: "synthesize",
     });
 
-    const summaryStartedAt = Date.now();
-    const summaryRaw = await callNemotron([
-      {
-        role: "system",
-        content: "Summarize the following tutoring answer in 2 sentences, plain text only.",
-      },
-      { role: "user", content: replyHtml },
-    ]);
-    const summaryLatencyMs = Date.now() - summaryStartedAt;
+    let summaryRaw = "";
+    try {
+      const summaryStartedAt = Date.now();
+      summaryRaw = await callNemotron(
+        [
+          { role: "system", content: SUMMARY_SYSTEM_PROMPT },
+          { role: "user", content: replyHtml },
+        ],
+        { maxTokens: 200 }
+      );
+      const summaryLatencyMs = Date.now() - summaryStartedAt;
 
-    await logUsage({
-      threadId: String(args.threadId),
-      model: process.env.NVIDIA_NEMOTRON_MODEL ?? "unknown",
-      promptTokens: lastCallUsage.promptTokens,
-      completionTokens: lastCallUsage.completionTokens,
-      totalTokens: lastCallUsage.promptTokens + lastCallUsage.completionTokens,
-      latencyMs: summaryLatencyMs,
-      step: "synthesize",
-    });
+      await logUsage({
+        threadId: String(args.threadId),
+        model: process.env.NVIDIA_NEMOTRON_MODEL ?? "unknown",
+        promptTokens: lastCallUsage.promptTokens,
+        completionTokens: lastCallUsage.completionTokens,
+        totalTokens: lastCallUsage.promptTokens + lastCallUsage.completionTokens,
+        latencyMs: summaryLatencyMs,
+        step: "synthesize",
+      });
+    } catch (err) {
+      console.error("[synthesize] summary step failed, proceeding with empty summary:", err);
+      summaryRaw = "";
+    }
 
     await ctx.runMutation(internal.agent.memoryModel.saveDoubt, {
       senderEmail: thread.senderEmail,

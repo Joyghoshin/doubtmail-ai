@@ -25,7 +25,7 @@ export async function callNemotron(
   messages: NemotronMessage[],
   opts: { jsonMode?: boolean; maxTokens?: number; reasoning?: boolean } = {}
 ): Promise<string> {
-  const maxRetries = 3;
+  const maxRetries = 5;
   let lastError: Error | null = null;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -55,7 +55,7 @@ export async function callNemotron(
         }
       );
 
-      if (res.status === 429 || res.status === 503) {
+      if (res.status === 429 || res.status === 503 || res.status === 500 || res.status === 502 || res.status === 504) {
         lastError = new Error(
           `Nemotron API error ${res.status} (attempt ${attempt + 1}/${maxRetries + 1}): ${await res.text()}`
         );
