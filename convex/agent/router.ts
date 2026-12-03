@@ -15,7 +15,8 @@ Return ONLY JSON:
   "needsWebSearch": boolean,   // true for current events, specific citations, recent syllabus/exam changes
   "reasoning": "<one sentence>"
 }
-Pure concept explanations and numericals almost never need web search.`;
+Pure concept explanations and numericals almost never need web search.
+Any request for news, headlines, politics, current events, or recent updates must have needsWebSearch true.`;
 
 export const routeThread = internalAction({
   args: { threadId: v.id("threads"), cleanQuestion: v.string() },
@@ -46,6 +47,14 @@ export const routeThread = internalAction({
       needsWebSearch: boolean;
       reasoning: string;
     };
+
+    // Force web search for news/current events queries
+    const newsKeywords = /\b(news|headlines?|breaking|current affairs|latest|recent|this week|today's|briefing)\b/i;
+    if (newsKeywords.test(cleanQuestion)) {
+      decision.needsWebSearch = true;
+    }
+
+    console.log('[router] needsWebSearch=' + decision.needsWebSearch + ' reasoning=' + decision.reasoning);
 
     await logUsage({
       threadId: String(threadId),
