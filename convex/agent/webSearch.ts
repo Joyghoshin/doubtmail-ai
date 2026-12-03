@@ -10,7 +10,7 @@ export type SearchResult = {
   date?: string;
 };
 
-type Mode = "search" | "news";
+export type SearchMode = "search" | "news";
 
 const NEWS_RE =
   /\b(news|headlines?|breaking|current affairs|latest|recent|this week|today'?s|briefing)\b/i;
@@ -70,7 +70,7 @@ async function newsCall(q: string, gl: string): Promise<SearchResult[]> {
   return [];
 }
 
-export async function webSearch(query: string, mode: Mode = "search"): Promise<SearchResult[]> {
+export async function webSearch(query: string, mode: SearchMode = "search"): Promise<SearchResult[]> {
   try {
     if (mode === "news" || NEWS_RE.test(query)) {
       const merged: SearchResult[] = [];
