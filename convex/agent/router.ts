@@ -7,6 +7,7 @@ import { internalAction } from "../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { callNemotron } from "./nemotron";
+import { logUsage } from "../lib/usageTracker";
 
 const ROUTER_SYSTEM_PROMPT = `You decide how to answer a student's question.
 Return ONLY JSON:
@@ -31,6 +32,7 @@ export const routeThread = internalAction({
       { senderEmail: thread.senderEmail, subject: thread.subject, questionText: cleanQuestion }
     );
 
+    const routeStartedAt = Date.now();
     const decisionRaw = await callNemotron(
       [
         { role: "system", content: ROUTER_SYSTEM_PROMPT },
@@ -38,10 +40,22 @@ export const routeThread = internalAction({
       ],
       { jsonMode: true }
     );
+    const routeLatencyMs = Date.now() - routeStartedAt;
+
     const decision = JSON.parse(decisionRaw) as {
       needsWebSearch: boolean;
       reasoning: string;
     };
+
+    await logUsage({
+      threadId: String(threadId),
+      model: process.env.NVIDIA_NEMOTRON_MODEL ?? "unknown",
+      promptTokens: 0, // lastCallUsage not available here since we're in a different module scope
+      completionTokens: 0,
+      totalTokens: 0,
+      latencyMs: routeLatencyMs,
+      step: "route",
+    });
 
     await ctx.runMutation(internal.agent.routerModel.logDecision, {
       threadId,

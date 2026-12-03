@@ -7,6 +7,7 @@ import { internalAction } from "../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { callNemotron } from "./nemotron";
+import { logUsage } from "../lib/usageTracker";
 
 const CLASSIFY_SYSTEM_PROMPT = `You are a classifier for a student doubt-solving inbox.
 Given an email subject and body, return ONLY a JSON object:
@@ -27,6 +28,7 @@ export const classifyThread = internalAction({
 
     const latestMessage = thread.messages[thread.messages.length - 1];
 
+    const classifyStartedAt = Date.now();
     const raw = await callNemotron(
       [
         { role: "system", content: CLASSIFY_SYSTEM_PROMPT },
@@ -37,6 +39,7 @@ export const classifyThread = internalAction({
       ],
       { jsonMode: true }
     );
+    const classifyLatencyMs = Date.now() - classifyStartedAt;
 
     const parsed = JSON.parse(raw) as {
       stream: string;
@@ -50,10 +53,30 @@ export const classifyThread = internalAction({
     // question flow into the embedding call downstream (which errors
     // opaquely on blank input).
     if (!parsed.cleanQuestion || parsed.cleanQuestion.trim() === "") {
+      // Log the failed classify attempt before throwing
+      await logUsage({
+        threadId: String(threadId),
+        model: process.env.NVIDIA_NEMOTRON_MODEL ?? "unknown",
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        latencyMs: classifyLatencyMs,
+        step: "classify",
+      });
       throw new Error(
         "classifyThread: Nemotron returned an empty cleanQuestion — likely a flaky/overloaded response. Not proceeding to router."
       );
     }
+
+    await logUsage({
+      threadId: String(threadId),
+      model: process.env.NVIDIA_NEMOTRON_MODEL ?? "unknown",
+      promptTokens: 0, // lastCallUsage not available here since we're in a different module scope
+      completionTokens: 0,
+      totalTokens: 0,
+      latencyMs: classifyLatencyMs,
+      step: "classify",
+    });
 
     await ctx.runMutation(internal.agent.classifyModel.saveClassification, {
       threadId,
