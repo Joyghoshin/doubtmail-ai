@@ -18,6 +18,9 @@ Given an email subject and body, return ONLY a JSON object:
   "topic": "<chapter/topic if identifiable, else empty string>"
 }`;
 
+const MAX_CLASSIFY_RETRIES = 3;
+const CLASSIFY_BASE_DELAY_MS = 1000;
+
 export const classifyThread = internalAction({
   args: { threadId: v.id("threads") },
   handler: async (ctx, { threadId }) => {
@@ -28,32 +31,55 @@ export const classifyThread = internalAction({
 
     const latestMessage = thread.messages[thread.messages.length - 1];
 
-    const classifyStartedAt = Date.now();
-    const raw = await callNemotron(
-      [
-        { role: "system", content: CLASSIFY_SYSTEM_PROMPT },
-        {
-          role: "user",
-          content: `Subject: ${thread.subjectLine}\n\nBody:\n${latestMessage.content}`,
-        },
-      ],
-      { jsonMode: true }
-    );
-    const classifyLatencyMs = Date.now() - classifyStartedAt;
-
-    const parsed = JSON.parse(raw) as {
+    let parsed: {
       stream: string;
       subject: string;
       cleanQuestion: string;
       topic: string;
-    };
+    } | null = null;
+    let classifyLatencyMs = 0;
+    let lastError: Error | null = null;
 
-    // Guard: a flaky/overloaded Nemotron call can return technically-valid
-    // but empty JSON. Fail loudly here rather than letting an empty
-    // question flow into the embedding call downstream (which errors
-    // opaquely on blank input).
-    if (!parsed.cleanQuestion || parsed.cleanQuestion.trim() === "") {
-      // Log the failed classify attempt before throwing
+    for (let attempt = 0; attempt <= MAX_CLASSIFY_RETRIES; attempt++) {
+      if (attempt > 0) {
+        await new Promise((r) => setTimeout(r, CLASSIFY_BASE_DELAY_MS * 2 ** (attempt - 1)));
+      }
+
+      const classifyStartedAt = Date.now();
+      try {
+        const raw = await callNemotron(
+          [
+            { role: "system", content: CLASSIFY_SYSTEM_PROMPT },
+            {
+              role: "user",
+              content: `Subject: ${thread.subjectLine}\n\nBody:\n${latestMessage.content}`,
+            },
+          ],
+          { jsonMode: true }
+        );
+        classifyLatencyMs = Date.now() - classifyStartedAt;
+
+        parsed = JSON.parse(raw) as {
+          stream: string;
+          subject: string;
+          cleanQuestion: string;
+          topic: string;
+        };
+
+        if (parsed.cleanQuestion && parsed.cleanQuestion.trim() !== "") {
+          break;
+        }
+
+        lastError = new Error(
+          `Nemotron returned empty cleanQuestion (attempt ${attempt + 1}/${MAX_CLASSIFY_RETRIES + 1})`
+        );
+      } catch (err) {
+        classifyLatencyMs = Date.now() - classifyStartedAt;
+        lastError = err as Error;
+      }
+    }
+
+    if (!parsed || !parsed.cleanQuestion || parsed.cleanQuestion.trim() === "") {
       await logUsage({
         threadId: String(threadId),
         model: process.env.NVIDIA_NEMOTRON_MODEL ?? "unknown",
@@ -63,8 +89,8 @@ export const classifyThread = internalAction({
         latencyMs: classifyLatencyMs,
         step: "classify",
       });
-      throw new Error(
-        "classifyThread: Nemotron returned an empty cleanQuestion — likely a flaky/overloaded response. Not proceeding to router."
+      throw lastError ?? new Error(
+        "classifyThread: Nemotron returned an empty cleanQuestion after retries — likely a flaky/overloaded response. Not proceeding to router."
       );
     }
 
