@@ -6,7 +6,7 @@
 import { internalAction } from "../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
-import { callNemotron } from "./nemotron";
+import { callNemotron, lastCallUsage } from "./nemotron";
 import { logUsage } from "../lib/usageTracker";
 
 const CLASSIFY_SYSTEM_PROMPT = `You are a classifier for a student doubt-solving inbox.
@@ -57,9 +57,9 @@ export const classifyThread = internalAction({
       await logUsage({
         threadId: String(threadId),
         model: process.env.NVIDIA_NEMOTRON_MODEL ?? "unknown",
-        promptTokens: 0,
-        completionTokens: 0,
-        totalTokens: 0,
+        promptTokens: lastCallUsage.promptTokens,
+        completionTokens: lastCallUsage.completionTokens,
+        totalTokens: lastCallUsage.promptTokens + lastCallUsage.completionTokens,
         latencyMs: classifyLatencyMs,
         step: "classify",
       });
@@ -71,9 +71,9 @@ export const classifyThread = internalAction({
     await logUsage({
       threadId: String(threadId),
       model: process.env.NVIDIA_NEMOTRON_MODEL ?? "unknown",
-      promptTokens: 0, // lastCallUsage not available here since we're in a different module scope
-      completionTokens: 0,
-      totalTokens: 0,
+      promptTokens: lastCallUsage.promptTokens,
+      completionTokens: lastCallUsage.completionTokens,
+      totalTokens: lastCallUsage.promptTokens + lastCallUsage.completionTokens,
       latencyMs: classifyLatencyMs,
       step: "classify",
     });

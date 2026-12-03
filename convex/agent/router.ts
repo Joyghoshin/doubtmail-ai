@@ -6,7 +6,7 @@
 import { internalAction } from "../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
-import { callNemotron } from "./nemotron";
+import { callNemotron, lastCallUsage } from "./nemotron";
 import { logUsage } from "../lib/usageTracker";
 
 const ROUTER_SYSTEM_PROMPT = `You decide how to answer a student's question.
@@ -50,9 +50,9 @@ export const routeThread = internalAction({
     await logUsage({
       threadId: String(threadId),
       model: process.env.NVIDIA_NEMOTRON_MODEL ?? "unknown",
-      promptTokens: 0, // lastCallUsage not available here since we're in a different module scope
-      completionTokens: 0,
-      totalTokens: 0,
+      promptTokens: lastCallUsage.promptTokens,
+      completionTokens: lastCallUsage.completionTokens,
+      totalTokens: lastCallUsage.promptTokens + lastCallUsage.completionTokens,
       latencyMs: routeLatencyMs,
       step: "route",
     });
