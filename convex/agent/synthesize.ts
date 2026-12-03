@@ -40,7 +40,9 @@ in plain readable text using standard keyboard characters, e.g.:
 - "R = u^2 * sin(2*theta) / g" instead of LaTeX fraction notation
 - "vx = u * cos(theta)" instead of LaTeX subscript/backslash notation
 - Use HTML <sup>2</sup> for exponents. Spell out "theta", "pi", etc. as
-  plain words rather than using Greek-letter unicode or LaTeX commands.`;
+  plain words rather than using Greek-letter unicode or LaTeX commands.
+
+Use only today's date from this prompt. Never state a different date. For news, label each item with the source and the time shown in the results, and do not invent a date heading.`;
 
 const SUMMARY_SYSTEM_PROMPT = `Summarize the following tutoring answer in 2 sentences, plain text only.`;
 
@@ -85,8 +87,16 @@ export const synthesizeAnswer = internalAction({
         .join("\n");
     }
 
+    const today = new Date().toLocaleDateString("en-GB", {
+      timeZone: "Asia/Kolkata",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+
     const userPrompt = [
       "Question: " + args.cleanQuestion,
+      "Today's date: " + today,
       searchContext ? "\nWeb search results:\n" + searchContext + "\n\nUse these results as facts. Write the answer in your own words and name the sources. Never reply with only links." : "",
       memoryContext ? "\nStudent's related past doubts:\n" + memoryContext : "",
     ].join("\n");
