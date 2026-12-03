@@ -11,4 +11,11 @@ crons.interval(
   internal.gmail.watch.renewWatch
 );
 
+// Daily health check: logs if watch is expiring within 36 hours or already expired.
+crons.interval(
+  "check gmail watch health",
+  { hours: 24 },
+  internal.gmail.watch.checkWatchHealth
+);
+
 export default crons;
