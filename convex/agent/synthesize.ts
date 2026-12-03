@@ -7,7 +7,7 @@ import { internalAction } from "../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { callNemotron, lastCallUsage } from "./nemotron";
-import { webSearch } from "./webSearch";
+import { webSearch, SearchMode } from "./webSearch";
 import { logUsage } from "../lib/usageTracker";
 
 const ANSWER_SYSTEM_PROMPT = `You are a patient, precise tutor answering a
@@ -66,10 +66,13 @@ export const synthesizeAnswer = internalAction({
 
     let searchContext = "";
     if (args.needsWebSearch) {
-      const results = await webSearch(args.cleanQuestion);
-      searchContext = results
-        .map((r) => "- " + r.title + " (" + r.url + "): " + r.snippet)
-        .join("\n");
+      const mode: SearchMode = /news|latest|today|briefing|current/i.test(args.cleanQuestion) ? "news" : "search";
+      const results = await webSearch(args.cleanQuestion, mode);
+      if (results.length > 0) {
+        searchContext = results
+          .map((r) => `- [${r.source ?? "source"}, ${r.date ?? "date"}] ${r.title}: ${r.snippet}`)
+          .join("\n");
+      }
     }
 
     let memoryContext = "";
@@ -84,7 +87,7 @@ export const synthesizeAnswer = internalAction({
 
     const userPrompt = [
       "Question: " + args.cleanQuestion,
-      searchContext ? "\nWeb search results:\n" + searchContext : "",
+      searchContext ? "\nWeb search results:\n" + searchContext + "\n\nUse these results as facts. Write the answer in your own words and name the sources. Never reply with only links." : "",
       memoryContext ? "\nStudent's related past doubts:\n" + memoryContext : "",
     ].join("\n");
 
