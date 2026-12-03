@@ -67,6 +67,7 @@ export const synthesizeAnswer = internalAction({
     if (!thread) return;
 
     let searchContext = "";
+    let searchResultsEmpty = false;
     if (args.needsWebSearch) {
       const mode: SearchMode = /news|latest|today|briefing|current/i.test(args.cleanQuestion) ? "news" : "search";
       const results = await webSearch(args.cleanQuestion, mode);
@@ -74,6 +75,8 @@ export const synthesizeAnswer = internalAction({
         searchContext = results
           .map((r) => `- [${r.source ?? "source"}, ${r.date ?? "date"}] ${r.title}: ${r.snippet}`)
           .join("\n");
+      } else {
+        searchResultsEmpty = true;
       }
     }
 
@@ -94,12 +97,28 @@ export const synthesizeAnswer = internalAction({
       year: "numeric",
     });
 
-    const userPrompt = [
-      "Question: " + args.cleanQuestion,
+    const userPromptParts = [
       "Today's date: " + today,
-      searchContext ? "\nWeb search results:\n" + searchContext + "\n\nUse these results as facts. Write the answer in your own words and name the sources. Never reply with only links." : "",
-      memoryContext ? "\nStudent's related past doubts:\n" + memoryContext : "",
-    ].join("\n");
+      "Question: " + args.cleanQuestion,
+    ];
+
+    if (args.needsWebSearch) {
+      if (searchResultsEmpty) {
+        userPromptParts.push(
+          "\nLive search returned nothing right now. Say that plainly and suggest trying again shortly; do not list websites from memory."
+        );
+      } else if (searchContext) {
+        userPromptParts.push(
+          "\nThe search results below are live results retrieved just now. Use them as today's information. Never say you lack internet access or live data. Label each news item with its source and the time shown in the results, and do not invent a date heading or any headline, link or time that is not in the results.\n\nWeb search results:\n" + searchContext
+        );
+      }
+    }
+
+    if (memoryContext) {
+      userPromptParts.push("\nStudent's related past doubts:\n" + memoryContext);
+    }
+
+    const userPrompt = userPromptParts.join("\n");
 
     const replyStartedAt = Date.now();
     const replyHtml = await callNemotron(
